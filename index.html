@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OGN GLOBAL ESPORTS</title>
+    <link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300;500;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #ff003c; --neon: #00f2ff; --bg: #050507; --surface: #111116; }
+        body { background: var(--bg); color: white; font-family: 'Oxanium', sans-serif; margin: 0; text-transform: uppercase; }
+        .top-nav { background: rgba(0,0,0,0.9); border-bottom: 2px solid var(--primary); padding: 15px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 1000; }
+        .nav-grid { display: grid; grid-template-columns: repeat(3, 1fr); background: #222; }
+        .nav-item { padding: 15px; text-align: center; cursor: pointer; background: var(--surface); font-weight: bold; font-size: 0.8em; border: 0.1px solid #222; }
+        .nav-item.active { background: var(--primary); color: white; }
+        .container { padding: 20px; max-width: 1200px; margin: auto; }
+        .page { display: none; }
+        .page.active { display: block; }
+        table { width: 100%; border-collapse: separate; border-spacing: 0 8px; }
+        td { background: var(--surface); padding: 15px; border-radius: 4px; }
+        .rank-num { color: var(--primary); font-weight: 800; font-size: 1.2em; }
+        .team-card { background: var(--surface); border-left: 4px solid var(--primary); padding: 15px; margin-bottom: 10px; border-radius: 4px; }
+        input { background: #000; border: 1px solid #333; color: white; padding: 8px; width: 100%; box-sizing: border-box; margin: 2px 0; }
+        .save-btn { position: fixed; bottom: 70px; right: 20px; padding: 15px 30px; background: var(--primary); color: white; border: none; font-weight: bold; border-radius: 50px; cursor: pointer; box-shadow: 0 0 20px rgba(255,0,60,0.5); }
+        .ticker { position: fixed; bottom: 0; width: 100%; background: var(--primary); color: white; padding: 5px 0; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div class="top-nav">
+        <div style="font-weight: 800;">OGN ESPORTS LIVE</div>
+        <div id="liveClock" style="color: var(--neon);">00:00:00</div>
+        <button onclick="checkAdmin()" style="background:none; border:none; color:#444; cursor:pointer;">ADMIN</button>
+    </div>
+
+    <div class="nav-grid">
+        <div id="tab1" class="nav-item active" onclick="switchPage('rankings')">STANDINGS</div>
+        <div id="tab2" class="nav-item" onclick="switchPage('mvp')">KILL LEADERS</div>
+        <div id="adminTab" class="nav-item" style="display:none;" onclick="switchPage('setup')">CONTROL</div>
+    </div>
+
+    <div class="container">
+        <div id="rankings" class="page active">
+            <table id="rankTable">
+                <thead><tr style="color:var(--neon); font-size:0.7em;"><th>RANK</th><th>SQUAD</th><th>KILLS</th><th>PLACE</th><th>TOTAL</th></tr></thead>
+                <tbody id="rankingBody"></tbody>
+            </table>
+        </div>
+
+        <div id="mvp" class="page">
+            <table>
+                <thead><tr style="color:var(--neon); font-size:0.7em;"><th>RANK</th><th>PLAYER</th><th>TEAM</th><th>KILLS</th></tr></thead>
+                <tbody id="mvpBody"></tbody>
+            </table>
+        </div>
+
+        <div id="setup" class="page">
+            <div id="teamContainer"></div>
+            <button id="publishBtn" class="save-btn">PUBLISH TO CLOUD</button>
+        </div>
+    </div>
+
+    <div class="ticker"><marquee>OGN LIVE DATA SYSTEM ENABLED ● REFRESH NOT REQUIRED ● LIVE FROM FIREBASE CLOUD</marquee></div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+    import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-database.js";
+
+    // તમારી નવી Database URL અહીં સેટ કરી છે
+    const firebaseConfig = {
+        apiKey: "AIzaSyDIMxCw6a9LWn_TsLlX8vUNgfHPlS-tl6M",
+        authDomain: "ogn-7508c.firebaseapp.com",
+        projectId: "ogn-7508c",
+        databaseURL: "https://ogn-7508c-default-rtdb.firebaseio.com",
+        storageBucket: "ogn-7508c.firebasestorage.app",
+        messagingSenderId: "1082608496059",
+        appId: "1:1082608496059:web:b3bde11f058ce54c88a89e"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const dbRef = ref(db, 'tournament_live');
+
+    let teamsData = Array.from({ length: 12 }, (_, i) => ({
+        name: `TEAM ${i + 1}`,
+        placementPts: 0,
+        players: Array.from({ length: 4 }, (_, p) => ({ name: `Player ${i*4 + p + 1}`, kills: 0 }))
+    }));
+
+    onValue(dbRef, (snapshot) => {
+        if (snapshot.val()) { teamsData = snapshot.val(); updateUI(); }
+    });
+
+    document.getElementById('publishBtn').onclick = () => {
+        set(dbRef, teamsData).then(() => alert("DATA SYNCED SUCCESSFULLY!"));
+    };
+
+    function updateUI() {
+        const rBody = document.getElementById('rankingBody');
+        let sorted = [...teamsData].map(t => {
+            let k = t.players.reduce((s, p) => s + (parseInt(p.kills) || 0), 0);
+            return { ...t, totalKills: k, totalScore: k + (parseInt(t.placementPts) || 0) };
+        }).sort((a, b) => b.totalScore - a.totalScore);
+        
+        rBody.innerHTML = sorted.map((t, i) => `<tr><td class="rank-num">#${i+1}</td><td style="color:var(--neon)">${t.name}</td><td>${t.totalKills}</td><td>${t.placementPts}</td><td style="color:var(--primary); font-weight:800;">${t.totalScore}</td></tr>`).join('');
+
+        const mBody = document.getElementById('mvpBody');
+        let players = [];
+        teamsData.forEach(t => t.players.forEach(p => players.push({ ...p, team: t.name })));
+        players.sort((a, b) => b.kills - a.kills);
+        mBody.innerHTML = players.map((p, i) => `<tr><td class="rank-num">${i+1}</td><td>${p.name}</td><td style="color:#666; font-size:0.8em;">${p.team}</td><td style="color:var(--neon)">${p.kills}</td></tr>`).join('');
+
+        if (window.isAdmin) renderAdminPanel();
+    }
+
+    window.renderAdminPanel = () => {
+        const container = document.getElementById('teamContainer');
+        container.innerHTML = teamsData.map((t, tIdx) => `
+            <div class="team-card">
+                <input type="text" value="${t.name}" onchange="window.uT(${tIdx}, 'n', this.value)">
+                <div style="font-size:10px; margin:5px 0;">PLACE PTS: <input type="number" style="width:50px" value="${t.placementPts}" onchange="window.uT(${tIdx}, 'p', this.value)"></div>
+                ${t.players.map((p, pIdx) => `
+                    <div style="display:flex; gap:5px;"><input type="text" value="${p.name}" onchange="window.uP(${tIdx}, ${pIdx}, 'n', this.value)"><input type="number" style="width:50px" value="${p.kills}" onchange="window.uP(${tIdx}, ${pIdx}, 'k', this.value)"></div>
+                `).join('')}
+            </div>
+        `).join('');
+    };
+
+    window.uT = (i, f, v) => { if(f==='n') teamsData[i].name=v; else teamsData[i].placementPts=parseInt(v)||0; };
+    window.uP = (ti, pi, f, v) => { if(f==='n') teamsData[ti].players[pi].name=v; else teamsData[ti].players[pi].kills=parseInt(v)||0; };
+
+    window.switchPage = (id) => {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        event.target.classList.add('active');
+    };
+
+    window.checkAdmin = () => {
+        if(prompt("PASSWORD:") === "1@2@3@4") {
+            window.isAdmin = true;
+            document.getElementById('adminTab').style.display = 'block';
+            window.renderAdminPanel();
+        }
+    };
+    setInterval(() => { document.getElementById('liveClock').innerText = new Date().toLocaleTimeString(); }, 1000);
+    updateUI();
+</script>
+</body>
+</html>
